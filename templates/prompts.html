@@ -1,0 +1,175 @@
+{% extends 'base.html' %}
+
+{% block title %}Prompts{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="row">
+        <h1>Prompt Challenge</h1>
+    </div>
+    <div class="row" style="margin-bottom: 4rem;">
+        <div class="col-md-2">
+            <button class="btn" id="similarBtn">Similar Prompts</button>
+        </div>
+        <div class="col-md-2">
+            <button class="btn" id="logoutBtn">Logout</button>
+        </div>
+    </div>
+    <div class="container">
+        <div class="row">
+            <h2>Prompt</h2>
+        </div>
+        <div class="row">
+            <div>
+                <form id="promptForm">
+                    {% csrf_token %}
+                    <div class="form-group">
+                        <textarea id="prompt" name="prompt" placeholder="Ask anything..." required></textarea>
+                    </div>
+                    <div class="checkbox-group">
+                        <input type="checkbox" id="use_websocket" name="use_websocket">
+                        <label for="use_websocket">Use WebSocket</label>
+                    </div>
+                    <button type="submit" class="btn" id="submitBtn">Send Prompt</button>
+                </form>
+            </div>
+        </div>
+        <div class="row">
+            <div id="loading" class="loading" style="display: none;">Processing your prompt...</div>
+            <div id="error" class="error" style="display: none;"></div>
+            <div id="success" class="success" style="display: none;"></div>
+
+            <div id="response" class="response" style="display: none;">
+                <h3>AI Response:</h3>
+                <p id="responseText"></p>
+            </div>
+            <div id="websocket-response" class="response" style="display: none;">
+                <h3>Response via WebSocket:</h3>
+                <p id="websocketResponseText"></p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    if (!localStorage.getItem('token')) {
+        window.location.href = "{% url 'logout_view' %}";
+    }
+
+    document.getElementById('logoutBtn').addEventListener('click', function() {
+        localStorage.removeItem('token');
+        window.location.href = "{% url 'logout_view' %}";
+    });
+
+    document.getElementById('similarBtn').addEventListener('click', function() {
+        window.location.href = "{% url 'similar_view' %}";
+    });
+
+    document.getElementById('promptForm').addEventListener('submit', async function(e) {
+        e.preventDefault();
+
+        const prompt = document.getElementById('prompt').value;
+        const useWebSocket = document.getElementById('use_websocket').checked;
+
+        const loadingDiv = document.getElementById('loading');
+        const errorDiv = document.getElementById('error');
+        const successDiv = document.getElementById('success');
+        const responseDiv = document.getElementById('response');
+        const submitBtn = document.getElementById('submitBtn');
+
+        loadingDiv.style.display = 'block';
+        errorDiv.style.display = 'none';
+        successDiv.style.display = 'none';
+        responseDiv.style.display = 'none';
+        submitBtn.disabled = true;
+        
+        try {
+            const response = await fetch('/prompts/', {
+                method: 'POST',
+                mode: 'same-origin',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Token ${localStorage.getItem('token')}`,
+                    'X-CSRFToken': Cookies.get('csrftoken'),
+                },
+                body: JSON.stringify({
+                    prompt: prompt,
+                    use_websocket: useWebSocket
+                })
+            });
+                const data = await response.json();
+                if (response.ok) {
+                    if (useWebSocket) {
+                        successDiv.textContent = 'Prompt sent via WebSocket! Waiting for response...';
+                        successDiv.style.display = 'block';
+                    } else {
+                        successDiv.textContent = 'Prompt processed successfully!';
+                        successDiv.style.display = 'block';
+
+                        document.getElementById('responseText').textContent = data.response;
+                        responseDiv.style.display = 'block';
+                    }
+                } else {
+                    errorDiv.textContent = 'Failed to process prompt';
+                    errorDiv.style.display = 'block';
+                }
+        } catch (error) {
+            errorDiv.textContent = 'Network error. Please try again.';
+            errorDiv.style.display = 'block';
+        } finally {
+            loadingDiv.style.display = 'none';
+            submitBtn.disabled = false;
+        }
+    });
+
+    function displayWebSocketResponse(response) {
+        const responseDiv = document.getElementById('response');
+        const responseText = document.getElementById('responseText');
+        const successDiv = document.getElementById('success');
+        const loadingDiv = document.getElementById('loading');
+
+        responseText.textContent = response;
+        responseDiv.querySelector('h3').textContent = 'AI Response (via WebSocket)';
+        responseDiv.style.display = 'block';
+        
+        loadingDiv.style.display = 'none';
+        successDiv.textContent = 'Response received via WebSocket!';
+        successDiv.style.display = 'block';
+    }
+
+    function initWebSocket() {
+        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const wsUrl = `${protocol}//${window.location.host}/ws/prompts/`;
+        const ws = new WebSocket(wsUrl);
+
+        ws.onopen = function() {
+            console.log('WebSocket connection established.');
+        };
+
+        ws.onerror = function(error) {
+            console.error('WebSocket error:', error);
+        };
+
+        ws.onclose = function() {
+            console.log('WebSocket connection closed.');
+        };
+
+        ws.onmessage = function(event) {
+            const data = JSON.parse(event.data);
+            if (data.prompt) {
+                displayWebSocketResponse(data.prompt);
+            }
+        };
+
+        return ws;
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+        const token = localStorage.getItem('token');
+        if (token) {
+            initWebSocket();
+        }
+    });
+</script>
+
+{% endblock %}

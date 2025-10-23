@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Use repository
+        uses: actions/checkout@v3
+
+      - name: Start docker containers
+        run: |
+          docker compose -f docker-compose.test.yml up --build --detach
+          sleep 10
+
+      - name: Run Tests
+        run: |
+          docker compose -f docker-compose.test.yml run backend python manage.py test
+
+      - name: Stop services
+        if: always()
+        run: docker compose -f docker-compose.test.yml down

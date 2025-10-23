@@ -1,0 +1,77 @@
+{% extends 'base.html' %}
+
+{% block title %}Register{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="row">
+        <h1>Register New User</h1>
+    </div>
+    <form id="registerForm">
+        {% csrf_token %}
+        <div class="form-group">
+            <label for="username">Username</label>
+            <input type="text" id="username" name="username" required>
+        </div>
+        <div class="form-group">
+            <label for="password">Password</label>
+            <input type="password" id="password" name="password" required>
+        </div>
+        <button type="submit" class="btn" id="registerBtn">Register</button>
+    </form>
+    <div id="error" class="error" style="display: none; font-color: red;"></div>
+    <div id="success" class="success" style="display: none; font-color: green;"></div>
+    <div class="row" style="margin-top: 4rem;">
+        <div class="col-md-2">
+            <button class="btn" id="loginBtn">Go to Login</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    document.getElementById('loginBtn').addEventListener('click', function() {
+        window.location.href = "{% url 'login_view' %}";
+    });
+
+    document.getElementById('registerForm').addEventListener('submit', async function(e) {
+        e.preventDefault();
+
+        const username = document.getElementById('username').value;
+        const password = document.getElementById('password').value;
+
+        const errorDiv = document.getElementById('error');
+        const successDiv = document.getElementById('success');
+        const registerBtn = document.getElementById('registerBtn');
+
+        errorDiv.style.display = 'none';
+        successDiv.style.display = 'none';
+        registerBtn.disabled = true;
+
+        const response = await fetch('/auth/register/', {
+            method: 'POST',
+            mode: 'same-origin',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': Cookies.get('csrftoken'),
+            },
+            body: JSON.stringify({
+                username: username,
+                password: password,
+            }),
+        });
+
+        if (response.ok) {
+            const data = await response.json();
+            localStorage.setItem('token', data.token);
+            successDiv.textContent = 'Registration successful! Redirecting to login...';
+            setTimeout(function() {
+                window.location.href = "{% url 'login_view' %}";
+            }, 1500);
+        } else {
+            const data = await response.json();
+            errorDiv.textContent = JSON.stringify(data);
+            errorDiv.style.display = 'block';
+        }
+    });
+</script>
+{% endblock %}

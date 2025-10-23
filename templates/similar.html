@@ -1,0 +1,97 @@
+{% extends 'base.html' %}
+
+{% block title %}Similar Prompts{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div>
+        <h1>Prompt Challenge</h1>
+    </div>
+    <div class="row" style="margin-bottom: 4rem;">
+        <div class="col-md-2">
+            <button class="btn" id="promptsBtn"> Prompts</button>
+        </div>
+        <div class="col-md-2">
+            <button class="btn" id="logoutBtn">Logout</button>
+        </div>
+    </div>
+    <div class="container">
+        <div class="row">
+            <h2>Find Similar Prompts</h2>
+        </div>
+        <div class="row">
+            <div>
+                <form id="similarPromptForm">
+                    {% csrf_token %}
+                    <div class="form-group">
+                        <textarea id="prompt" name="prompt" placeholder="Ask anything..." required></textarea>
+                    </div>
+                    <button type="submit" class="btn" id="submitBtn">Send Prompt</button>
+                </form>
+            </div>
+        </div>
+        <div class="row">
+            <div id="loading" class="loading" style="display: none;">Finding similar prompts...</div>
+            <div id="error" class="error" style="display: none;"></div>
+            <div id="success" class="success" style="display: none;"></div>
+
+            <div id="similarResults" class="similar-results" style="display: none;">
+                <h3>Similar Prompts:</h3>
+                <div id="similarList"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    if (!localStorage.getItem('token')) {
+        window.location.href = "{% url 'logout_view' %}";
+    }
+
+    document.getElementById('logoutBtn').addEventListener('click', function() {
+        localStorage.removeItem('token');
+        window.location.href = "{% url 'logout_view' %}";
+    });
+
+    document.getElementById('promptsBtn').addEventListener('click', function() {
+        window.location.href = "{% url 'prompts_view' %}";
+    });
+
+    document.getElementById('similarPromptForm').addEventListener('submit', async function(e) {
+        e.preventDefault();
+        console.log('similarPromptForm submitted');
+
+        const query = document.getElementById('prompt').value;
+        const similarResults = document.getElementById('similarResults');
+        const similarList = document.getElementById('similarList');
+
+        try {
+            const response = await fetch(`/prompts/similar/?query=${encodeURIComponent(query)}`, {
+                method: 'GET',
+                mode: 'same-origin',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Token ${localStorage.getItem('token')}`,
+                    'X-CSRFToken': Cookies.get('csrftoken'),
+                }
+            });
+            const data = await response.json();
+            if (response.ok) {
+                console.log(data);
+                similarList.innerHTML = data.similar_prompts.map(prompt => 
+                    `<div style="margin-bottom: 1rem; padding: 0.5rem; width: 300px;">
+                        <strong>Prompt:</strong> ${prompt.prompt}<br>
+                        <strong>Similarity:</strong> ${(prompt.similarity * 100).toFixed(1)}%<br>
+                    </div>`
+                ).join('');
+                similarResults.style.display = 'block';
+            } else {
+                alert('Error finding similar prompts: ' + (data.error || 'Unknown error'));
+            }
+        } catch (error) {
+            alert('Network error. Please try again.');
+        }
+    });
+</script>
+
+{% endblock %}

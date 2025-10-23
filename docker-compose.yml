@@ -1,0 +1,65 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    env_file:
+      - .env
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - app-network
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - app-network
+
+  chromadb:
+    image: chromadb/chroma:latest
+    ports:
+      - "8001:8000"
+    environment:
+      - CHROMA_SERVER_HOST=0.0.0.0
+      - CHROMA_SERVER_HTTP_PORT=8000
+    volumes:
+      - chroma_data:/chroma/chroma
+    networks:
+      - app-network
+
+  web:
+    build: .
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    volumes:
+      - ./chroma_db:/app/chroma_db
+      - ./:/app
+    depends_on:
+      - postgres
+      - redis
+      - chromadb
+    networks:
+      - app-network
+    restart: always
+    command: >
+      bash -c "python wait_for_postgres.py &&
+             python manage.py migrate &&
+             python manage.py collectstatic --no-input &&
+             daphne -b 0.0.0.0 -p 8000 challenge.asgi:application"
+
+volumes:
+  postgres_data:
+  redis_data:
+  chroma_data:
+
+networks:
+  app-network:
+    driver: bridge
